@@ -131,7 +131,8 @@ class LabrctlClient:
                 self._log(f"   timeout {attempt}/{self.retries}, retransmit seq={self.seq}")
                 continue
             if reply.op != Op.ACK:
-                raise LabrctlError(f"reply op {reply.op:#04x} is not ACK {int(Op.ACK):#04x}")
+                self._log(f"   reply op {reply.op:#04x} is not ACK, retransmit")
+                continue
             if reply.seq != (self.seq & 0xFF):
                 self._log(f"   stale ack seq={reply.seq} (want {self.seq & 0xFF}), ignoring")
                 continue
