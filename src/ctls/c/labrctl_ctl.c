@@ -162,7 +162,7 @@ int labrctl_ctl_command(
 int labrctl_ctl_resync(struct labrctl_ctl_client* c)
 {
     int ret = labrctl_ctl_command(c, LABRCTL_OP_RESEQ, NULL, NULL);
-    c->seq = 0;
+    c->seq = 1;
 
     return ret;
 }
