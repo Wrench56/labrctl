@@ -6,8 +6,8 @@ After=tailscaled.service
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=%Y
-ExecStart=%Y/cforge.h insert load_xdp
-ExecStop=%Y/cforge.h unload_xdp remove
+ExecStart=/bin/sh %Y/cforge.h insert load_xdp
+ExecStop=/bin/sh %Y/cforge.h unload_xdp remove
 
 [Install]
 WantedBy=multi-user.target
