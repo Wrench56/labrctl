@@ -30,6 +30,33 @@ This is a correct build, since the BTF IDs have been resolved and a BTF section 
 sudo ln -sf /sys/kernel/btf/vmlinux /usr/src/linux-headers-$(uname -r)/vmlinux
 ```
 
+### Building the Project
+
+First, get [cforge](https://github.com/Wrench56/cforge) by running:
+
+```bash
+./repo-init.sh
+```
+
+Now, set `XDP_IFACE` in [cforge.c](https://github.com/Wrench56/labrctl/blob/main/cforge.c#L34) to the interface labrctl packets arrive on (e.g. `eno3np0`, `tailscale0`).
+
+Next, build all the targets (or specific ones if you care about that 100ms compile time):
+
+```bash
+./cforge.h all
+```
+
+> [!NOTE]
+> Use `sudo` if your kernel build directory is root-only.
+
+### Running the Service
+
+```bash
+sudo systemctl enable --now <absolute path to labrctl>/labrctl.service
+```
+
+The unit is linked, not copied, so keep the checkout where it is.
+
 ## Guide to a Good Setup
 
 ### Finding the right CPU
