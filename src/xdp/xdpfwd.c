@@ -16,6 +16,7 @@
 extern __u64 bpf_labrctl_submit(void* data, __u64 data__sz) __ksym;
 
 static __u64 seq_seen = 0;
+static __u64 last_data = 0;
 static int xdp_handle_foreign = XDP_PASS;
 
 static __always_inline int ack_tx(struct xdp_md* ctx, __u64 data)
@@ -162,11 +163,12 @@ int xdp_fwd(struct xdp_md* ctx)
     __u64 expected = (__u8) (pkt->seq - 1);
     if (__sync_val_compare_and_swap(&seq_seen, expected, pkt->seq) == expected) {
         __u64 data = bpf_labrctl_submit(payload, PACKET_SZ);
+        last_data = data;
         return ack_tx(ctx, data);
     }
 
-    if ((__u8) expected == pkt->seq) {
-        return ack_tx(ctx, 0);
+    if (seq_seen == pkt->seq) {
+        return ack_tx(ctx, last_data);
     }
 
     return XDP_DROP;
