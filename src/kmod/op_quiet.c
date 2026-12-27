@@ -10,6 +10,11 @@
 #include <linux/topology.h>
 #include <linux/workqueue.h>
 
+typedef enum {
+    PUSH_AWAY = 1,
+    PULL_BACK = 0,
+} move_dir_t;
+
 static int kfile_write(const char* path, const char* data, size_t len)
 {
     loff_t off = 0;
@@ -84,10 +89,19 @@ static int set_wq_cpumask(
     return kfile_write("/sys/devices/virtual/workqueue/cpumask", buf, len);
 }
 
-static void push_tasks_away(
+static void hk_cpus(struct cpumask* mask)
+{
+    cpumask_clear(mask);
+    for (unsigned int cpu = 0; cpu < 8; cpu++) {
+        cpumask_set_cpu(cpu, mask);
+    }
+}
+
+static void move_tasks(
     const struct cpumask* hk_mask,
     struct cpumask* tmp_mask,
-    pid_t skip_pid
+    pid_t skip_pid,
+    move_dir_t dir
 )
 {
     struct task_struct* g;
@@ -112,15 +126,26 @@ static void push_tasks_away(
             continue;
         }
 
-        cpumask_and(tmp_mask, p->cpus_ptr, hk_mask);
-        if (cpumask_empty(tmp_mask)) {
-            continue;
+        const struct cpumask* target;
+        if (dir == PUSH_AWAY) {
+            cpumask_and(tmp_mask, p->cpus_ptr, hk_mask);
+            if (cpumask_empty(tmp_mask)) {
+                continue;
+            }
+
+            target = tmp_mask;
+        } else {
+            if (!cpumask_subset(p->cpus_ptr, hk_mask)) {
+                continue;
+            }
+
+            target = cpu_possible_mask;
         }
 
         get_task_struct(p);
         rcu_read_unlock();
 
-        set_cpus_allowed_ptr(p, tmp_mask);
+        set_cpus_allowed_ptr(p, target);
 
         rcu_read_lock();
         put_task_struct(p);
@@ -205,21 +230,13 @@ void op_quiet_set(struct labrctl_ctl* ctl, __u8* bufferpage)
     }
 
     /* Push everything to CPUs 0-7 */
-    cpumask_clear(hk_mask);
-    cpumask_set_cpu(0, hk_mask);
-    cpumask_set_cpu(1, hk_mask);
-    cpumask_set_cpu(2, hk_mask);
-    cpumask_set_cpu(3, hk_mask);
-    cpumask_set_cpu(4, hk_mask);
-    cpumask_set_cpu(5, hk_mask);
-    cpumask_set_cpu(6, hk_mask);
-    cpumask_set_cpu(7, hk_mask);
+    hk_cpus(hk_mask);
 
     /* Ugly workaround since workqueue_set_unbound_cpumask() is not exported... */
     set_wq_cpumask(hk_mask, save->wqcpumask, sizeof(save->wqcpumask));
 
     set_irq_affinity(hk_mask);
-    push_tasks_away(hk_mask, tmp_mask, user_pid);
+    move_tasks(hk_mask, tmp_mask, user_pid, PUSH_AWAY);
 
     free_cpumask_var(hk_mask);
     free_cpumask_var(tmp_mask);
@@ -283,6 +300,17 @@ void op_quiet_restore(struct labrctl_ctl* ctl, __u8* bufferpage)
         set_wq_cpumask(wq_mask, NULL, 0);
     }
     free_cpumask_var(wq_mask);
+
+    /* Undo the pinning of tasks and IRQs */
+    if (save->pinned_state) {
+        cpumask_var_t hk_mask;
+        if (alloc_cpumask_var(&hk_mask, GFP_KERNEL)) {
+            hk_cpus(hk_mask);
+            move_tasks(hk_mask, NULL, 0, PULL_BACK);
+            free_cpumask_var(hk_mask);
+        }
+        set_irq_affinity(cpu_possible_mask);
+    }
 
     /* Restore allowance for any C-states */
     if (save->pinned_state & QF_PM) {
