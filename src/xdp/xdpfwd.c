@@ -160,7 +160,7 @@ int xdp_fwd(struct xdp_md* ctx)
     }
 
     __u64 expected = (__u8) (pkt->seq - 1);
-    if (__sync_val_compare_and_swap(&seq_seen, expected, pkt->seq)) {
+    if (__sync_val_compare_and_swap(&seq_seen, expected, pkt->seq) == expected) {
         __u64 data = bpf_labrctl_submit(payload, PACKET_SZ);
         return ack_tx(ctx, data);
     }
