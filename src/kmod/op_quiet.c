@@ -163,14 +163,31 @@ void op_quiet_set(struct labrctl_ctl* ctl, __u8* bufferpage)
         op_quiet_restore(ctl, bufferpage);
     }
 
-    save->pinned_state = 0;
-    save->numa_state = set_numa('0');
-
     __u8 ecpu = ctl->arg[0];
     if (!cpu_online(ecpu)) {
         pr_err("Experiment CPU is offline\n");
         return;
     }
+
+    __u64 tmp;
+    __builtin_memcpy(&tmp, ctl->data, sizeof(tmp));
+    int user_pid = (int) tmp;
+
+    struct pid* pid = find_get_pid(user_pid);
+    if (!pid) {
+        pr_err("Task PID not found\n");
+        return;
+    }
+
+    struct task_struct* task = get_pid_task(pid, PIDTYPE_PID);
+    put_pid(pid);
+    if (!task) {
+        pr_err("Task struct could not be retrieved\n");
+        return;
+    }
+
+    save->pinned_state = 0;
+    save->numa_state = set_numa('0');
 
     /* Turn off SMT sibling(s) */
     const struct cpumask* scpu_mask = topology_sibling_cpumask(ecpu);
@@ -192,22 +209,6 @@ void op_quiet_set(struct labrctl_ctl* ctl, __u8* bufferpage)
     }
 
     /* Move experiment task to experiment CPU */
-    __u64 tmp;
-    __builtin_memcpy(&tmp, ctl->data, sizeof(tmp));
-    int user_pid = (int) tmp;
-
-    struct pid* pid = find_get_pid(user_pid);
-    if (!pid) {
-        pr_err("Task PID not found\n");
-        return;
-    }
-    struct task_struct* task = get_pid_task(pid, PIDTYPE_PID);
-    put_pid(pid);
-    if (!task) {
-        pr_err("Task struct could not be retrieved\n");
-        return;
-    }
-
     set_cpus_allowed_ptr(task, cpumask_of(ecpu));
     put_task_struct(task);
 
