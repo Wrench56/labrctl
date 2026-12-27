@@ -90,7 +90,7 @@ int xdp_fwd(struct xdp_md* ctx)
 #if TAILSCALE_IFINDEX != 0
     if (ctx->ingress_ifindex == TAILSCALE_IFINDEX) {
         if (packet_end - packet != 60 - ETHHLEN) {
-            return XDP_PASS;
+            return xdp_handle_foreign;
         }
 
         iph = (struct iphdr*) packet;
@@ -98,12 +98,12 @@ int xdp_fwd(struct xdp_md* ctx)
 #endif
         /* Strict check, needs VLAN stripping and no IP options */
         if (packet_end - packet != 60) {
-            return XDP_PASS;
+            return xdp_handle_foreign;
         }
 
         struct ethhdr* eth = packet;
         if ((void*) (eth + 1) > packet_end) {
-            return XDP_PASS;
+            return xdp_handle_foreign;
         }
 
         if (eth->h_proto != bpf_htons(ETH_P_IP)) {
@@ -116,31 +116,31 @@ int xdp_fwd(struct xdp_md* ctx)
 #endif
 
     if ((void*) (iph + 1) > packet_end) {
-        return XDP_PASS;
+        return xdp_handle_foreign;
     }
 
     if (iph->protocol != IPPROTO_UDP) {
-        return XDP_PASS;
+        return xdp_handle_foreign;
     }
 
     __u16 iph_len = iph->ihl * 4;
     struct udphdr* udp = (struct udphdr*) ((void*) iph + iph_len);
     if ((void*) (udp + 1) > packet_end) {
-        return XDP_PASS;
+        return xdp_handle_foreign;
     }
 
     if (udp->dest != bpf_htons(LABRCTL_PORT)) {
-        return XDP_PASS;
+        return xdp_handle_foreign;
     }
 
     void* payload = (void*) (udp + 1);
     if (payload + PACKET_SZ > packet_end) {
-        return XDP_PASS;
+        return xdp_handle_foreign;
     }
 
     struct labrctl_packet* pkt = payload;
     if (pkt->hdr != bpf_htons((LABRCTL_MAGIC << 8) | LABRCTL_VERSION)) {
-        return XDP_PASS;
+        return xdp_handle_foreign;
     }
 
     if (pkt->op == LABRCTL_OP_ACK) {
