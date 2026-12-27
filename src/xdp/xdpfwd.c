@@ -17,7 +17,7 @@ extern __u64 bpf_labrctl_submit(void* data, __u64 data__sz) __ksym;
 
 static __u64 seq_seen = 0;
 static __u64 last_data = 0;
-static int xdp_handle_foreign = XDP_PASS;
+static volatile int xdp_handle_foreign = XDP_PASS;
 
 static __always_inline int ack_tx(struct xdp_md* ctx, __u64 data)
 {
