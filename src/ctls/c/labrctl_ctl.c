@@ -101,13 +101,14 @@ static int exchange(
     uint8_t seq,
     const uint8_t arg[2],
     const uint8_t data[8],
+    int transmit,
     struct labrctl_ctl_packet* reply
 )
 {
     struct labrctl_ctl_packet pkt;
     build(&pkt, op, seq, arg, data);
 
-    if (send(c->fd, &pkt, sizeof(pkt), 0) < 0) {
+    if (transmit && send(c->fd, &pkt, sizeof(pkt), 0) < 0) {
         return -errno;
     }
 
@@ -136,9 +137,11 @@ int labrctl_ctl_command(
         return -EINVAL;
     }
 
+    int transmit = 1;
     for (unsigned attempt = 0; attempt < c->retries; attempt++) {
         struct labrctl_ctl_packet reply;
-        int r = exchange(c, op, c->seq, arg, data, &reply);
+        int r = exchange(c, op, c->seq, arg, data, transmit, &reply);
+        transmit = 1;
         if (r < 0) {
             return r;
         }
@@ -149,6 +152,7 @@ int labrctl_ctl_command(
             return -EBADMSG;
         }
         if (reply.seq != c->seq) {
+            transmit = 0;
             continue;
         }
         int acked = c->seq;
@@ -179,9 +183,11 @@ int labrctl_ctl_fetch(
     }
 
     uint8_t arg[2] = { reg, off };
+    int transmit = 1;
     for (unsigned attempt = 0; attempt < c->retries; attempt++) {
         struct labrctl_ctl_packet reply;
-        int r = exchange(c, LABRCTL_OP_FETCH, c->seq, arg, NULL, &reply);
+        int r = exchange(c, LABRCTL_OP_FETCH, c->seq, arg, NULL, transmit, &reply);
+        transmit = 1;
         if (r < 0) {
             return r;
         }
@@ -192,6 +198,7 @@ int labrctl_ctl_fetch(
             return -EBADMSG;
         }
         if (reply.seq != c->seq) {
+            transmit = 0;
             continue;
         }
 

@@ -111,10 +111,13 @@ class LabrctlClient:
         if self.on_log:
             self.on_log(msg)
 
-    def _exchange(self, op: int, seq: int, arg: bytes, data: bytes) -> Packet | None:
-        pkt = Packet(op, seq, arg, data)
-        self._log(f"-> {pkt}")
-        self.sock.send(pkt.encode())
+    def _exchange(
+        self, op: int, seq: int, arg: bytes, data: bytes, send: bool = True
+    ) -> Packet | None:
+        if send:
+            pkt = Packet(op, seq, arg, data)
+            self._log(f"-> {pkt}")
+            self.sock.send(pkt.encode())
         try:
             reply = Packet.decode(self.sock.recv(2048))
         except TimeoutError:
@@ -125,8 +128,10 @@ class LabrctlClient:
         return reply
 
     def _command_reply(self, op: int, arg: bytes, data: bytes) -> Packet:
+        send = True
         for attempt in range(1, self.retries + 1):
-            reply = self._exchange(op, self.seq, arg, data)
+            reply = self._exchange(op, self.seq, arg, data, send)
+            send = True
             if reply is None:
                 self._log(f"   timeout {attempt}/{self.retries}, retransmit seq={self.seq}")
                 continue
@@ -135,6 +140,7 @@ class LabrctlClient:
                 continue
             if reply.seq != (self.seq & 0xFF):
                 self._log(f"   stale ack seq={reply.seq} (want {self.seq & 0xFF}), ignoring")
+                send = False
                 continue
 
             self.seq = (self.seq + 1) & 0xFF
