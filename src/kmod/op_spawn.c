@@ -9,19 +9,13 @@ static void split(char* p, char** v, int max)
     int n = 0;
     char* end = p + BREG_REG_BYTES;
 
-    while (p < end && n < max - 1) {
-        while (p < end && !*p) {
-            p++;
-        }
-        if (p >= end) {
-            break;
-        }
-
+    while (p < end && *p && n < max - 1) {
         v[n++] = p;
 
         while (p < end && *p) {
             p++;
         }
+        p++;
     }
 
     v[n] = NULL;
