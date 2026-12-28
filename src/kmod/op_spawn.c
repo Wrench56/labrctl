@@ -1,5 +1,6 @@
 #include <linux/kmod.h>
 #include <linux/pid.h>
+#include <linux/slab.h>
 
 #include "ops/op_spawn.h"
 #include "ops/op_store.h"
@@ -29,13 +30,26 @@ static int spawn_init(struct subprocess_info* info, struct cred* new)
     return 0;
 }
 
+static void spawn_cleanup(struct subprocess_info* info)
+{
+    kfree(info->argv);
+    kfree(info->envp);
+}
+
 void op_spawn(struct labrctl_ctl* ctl, __u64* bufferpage)
 {
     (void) ctl;
 
     char* base = (char*) bufferpage;
-    char* argv[MAX_ARGV] = { 0 };
-    char* envp[MAX_ENVP] = { 0 };
+    char** argv = kcalloc(MAX_ARGV, sizeof(*argv), GFP_KERNEL);
+    char** envp = kcalloc(MAX_ENVP, sizeof(*envp), GFP_KERNEL);
+
+    if ((argv == NULL) || (envp == NULL)) {
+        kfree(argv);
+        kfree(envp);
+        WRITE_ONCE(((__u64*) base)[0], 0);
+        return;
+    }
 
     base[2 * BREG_REG_BYTES - 1] = 0;
     base[3 * BREG_REG_BYTES - 1] = 0;
@@ -48,18 +62,24 @@ void op_spawn(struct labrctl_ctl* ctl, __u64* bufferpage)
         envp,
         GFP_KERNEL,
         spawn_init,
-        NULL,
+        spawn_cleanup,
         base
     );
 
-    if (!sub_info) {
+    if (sub_info == NULL) {
+        kfree(argv);
+        kfree(envp);
         WRITE_ONCE(((__u64*) base)[0], 0);
+
+        pr_err("Could not set up usermode binary!\n");
         return;
     }
 
     int ret = call_usermodehelper_exec(sub_info, UMH_WAIT_EXEC);
     if (ret) {
         WRITE_ONCE(((__u64*) base)[0], 0);
+
+        pr_err("Could not execute %s: %d\n", base + BREG_REG_BYTES, ret);
         return;
     }
 }
